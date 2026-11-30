@@ -1,9 +1,6 @@
 package io.quarkiverse.authzed.client;
 
 import java.net.URL;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 import org.jboss.logging.Logger;
@@ -94,38 +91,21 @@ public class AuthzedContext implements AutoCloseable {
 
     private static SslContext createSslContext(TlsConfiguration tlsConfig) throws Exception {
 
-        var base = GrpcSslContexts.forClient().build();
-        var sslOptions = tlsConfig.getSSLOptions();
+        var sslOptions = tlsConfig.getClientSSLOptions();
+        var ciphers = sslOptions == null || sslOptions.getEnabledCipherSuites().isEmpty()
+                ? null
+                : sslOptions.getEnabledCipherSuites();
+        var protocols = sslOptions == null || sslOptions.getEnabledSecureTransportProtocols().isEmpty()
+                ? null
+                : sslOptions.getEnabledSecureTransportProtocols().toArray(String[]::new);
 
-        var cipherSuiteFilter = new CipherSuiteFilter() {
-            @Override
-            public String[] filterCipherSuites(Iterable<String> ciphers, List<String> defaultCiphers,
-                    Set<String> supportedCiphers) {// Join default ciphers with supported ciphers, prioritizing supported ciphers
-                var allCiphers = new ArrayList<>(supportedCiphers);
-                for (var cipher : ciphers) {
-                    if (cipher == null) {
-                        continue;
-                    }
-                    if (supportedCiphers.contains(cipher)) {
-                        allCiphers.add(cipher);
-                    }
-                }
-                allCiphers.addAll(defaultCiphers);
-                return allCiphers.toArray(new String[] {});
-            }
-        };
-
-        return new JdkSslContext(tlsConfig.createSSLContext(), base.isClient(),
-                sslOptions.getEnabledCipherSuites().isEmpty() ? base.cipherSuites() : sslOptions.getEnabledCipherSuites(),
-                cipherSuiteFilter, new ApplicationProtocolConfig(ApplicationProtocolConfig.Protocol.ALPN,
+        return new JdkSslContext(tlsConfig.createSSLContext(), true, ciphers,
+                SupportedCipherSuiteFilter.INSTANCE, new ApplicationProtocolConfig(ApplicationProtocolConfig.Protocol.ALPN,
                         ApplicationProtocolConfig.SelectorFailureBehavior.FATAL_ALERT,
                         ApplicationProtocolConfig.SelectedListenerFailureBehavior.FATAL_ALERT,
                         ApplicationProtocolNames.HTTP_2),
                 tlsConfig.getKeyStore() != null ? ClientAuth.REQUIRE : ClientAuth.NONE,
-                sslOptions.getEnabledSecureTransportProtocols().isEmpty()
-                        ? base.applicationProtocolNegotiator().protocols().toArray(new String[] {})
-                        : sslOptions.getEnabledSecureTransportProtocols().toArray(new String[] {}),
-                true);
+                protocols, false);
     }
 
     private static BearerToken createToken(AuthzedConfig config) {
