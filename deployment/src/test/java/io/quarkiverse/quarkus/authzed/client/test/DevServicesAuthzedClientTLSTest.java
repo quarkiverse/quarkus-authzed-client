@@ -22,7 +22,7 @@ import com.authzed.api.v1.ReadSchemaResponse;
 import com.authzed.api.v1.WriteSchemaRequest;
 
 import io.quarkiverse.authzed.client.AuthzedClient;
-import io.quarkus.test.QuarkusUnitTest;
+import io.quarkus.test.QuarkusExtensionTest;
 import io.restassured.RestAssured;
 import io.restassured.http.Header;
 import io.restassured.response.Response;
@@ -34,7 +34,7 @@ public class DevServicesAuthzedClientTLSTest {
 
     // Start unit test with your extension loaded
     @RegisterExtension
-    static final QuarkusUnitTest unitTest = new QuarkusUnitTest()
+    static final QuarkusExtensionTest extensionTest = new QuarkusExtensionTest()
             .setArchiveProducer(() -> ShrinkWrap.create(JavaArchive.class)
                     .addAsResource("application-with-tls.properties", "application.properties")
                     .addAsResource("test-schema", "test-schema"));
