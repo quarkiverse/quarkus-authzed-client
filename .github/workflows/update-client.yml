@@ -2,6 +2,11 @@ name: Update Client
 
 on:
   workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
 jobs:
   build:
     name: Build on ${{ matrix.os }}
@@ -38,13 +43,23 @@ jobs:
         run: mvn -B formatter:validate verify --file pom.xml
 
       - name: Create Pull Request
-        id: cpr
-        uses: peter-evans/create-pull-request@v6
-        with:
-          add-paths: |
-            grpc/client
-          commit-message: 'Update grpc client'
-          committer: GitHub <noreply@github.com>
-          delete-branch: true
-          title: 'Update grpc client'
-          draft: false
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BRANCH: automation/update-grpc-client
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- grpc/client; then
+            echo "::notice::No changes to grpc/client - nothing to propose."
+            exit 0
+          fi
+          git switch -c "$BRANCH"
+          git -c user.name='GitHub' -c user.email='noreply@github.com' \
+            commit -m 'Update grpc client' -- grpc/client
+          git push --force origin "$BRANCH"
+          if [ -z "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')" ]; then
+            gh pr create --base "${{ github.ref_name }}" --head "$BRANCH" \
+              --title 'Update grpc client' \
+              --body 'Automated update of the generated gRPC client.'
+          else
+            echo "::notice::PR already open for $BRANCH; branch updated in place."
+          fi

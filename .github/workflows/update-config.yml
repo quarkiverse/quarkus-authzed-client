@@ -2,6 +2,11 @@ name: Update Config
 
 on:
   workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
 jobs:
   build:
     name: Build on ${{ matrix.os }}
@@ -33,13 +38,23 @@ jobs:
            cp -r target/asciidoc/generated/config docs/
 
       - name: Create Pull Request
-        id: cpr
-        uses: peter-evans/create-pull-request@v6
-        with:
-          add-paths: |
-            docs/config
-          commit-message: 'Update configuration refernce'
-          committer: GitHub <noreply@github.com>
-          delete-branch: true
-          title: 'Update configuration refernce'
-          draft: false
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BRANCH: automation/update-config-reference
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- docs/config; then
+            echo "::notice::No changes to docs/config - nothing to propose."
+            exit 0
+          fi
+          git switch -c "$BRANCH"
+          git -c user.name='GitHub' -c user.email='noreply@github.com' \
+            commit -m 'Update configuration reference' -- docs/config
+          git push --force origin "$BRANCH"
+          if [ -z "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')" ]; then
+            gh pr create --base "${{ github.ref_name }}" --head "$BRANCH" \
+              --title 'Update configuration reference' \
+              --body 'Automated update of the generated configuration reference.'
+          else
+            echo "::notice::PR already open for $BRANCH; branch updated in place."
+          fi
